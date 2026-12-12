@@ -85,6 +85,26 @@ type ProjectContractLink struct {
 	Status   string `json:"status"`
 	Zone     string `json:"zone,omitempty"`
 	LinkedAt string `json:"linkedAt"`
+
+	// Money, from contract-management's events. Value is the contract value
+	// after approved variations; Authorized and Paid sum Payments (what has
+	// cleared Payment Authorization, and what is marked Paid).
+	ContractID string                   `json:"contractId,omitempty"`
+	Value      float64                  `json:"value,omitempty"`
+	Currency   string                   `json:"currency,omitempty"`
+	Authorized float64                  `json:"authorized,omitempty"`
+	Paid       float64                  `json:"paid,omitempty"`
+	Payments   []ProjectContractPayment `json:"payments,omitempty"`
+}
+
+// ProjectContractPayment is one contract-management payment on a linked
+// contract, keyed by its payment id so a redelivered event changes nothing.
+type ProjectContractPayment struct {
+	ID      string  `json:"id"`
+	Payable float64 `json:"payable"`
+	// Status is Authorized or Paid.
+	Status string `json:"status"`
+	At     string `json:"at,omitempty"`
 }
 
 const (

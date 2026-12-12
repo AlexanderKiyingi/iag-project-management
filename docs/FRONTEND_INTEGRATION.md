@@ -505,6 +505,10 @@ WebSocket:
 | `contracts.contract.status_changed` | Audit + WorkspaceNotification on workspaces whose Members include the contract `cs` (owner) |
 | `contracts.milestone.due_soon` | WorkspaceNotification on workspaces whose Members include the milestone `owner` |
 | `contracts.assistance.requested` | Mention-style WorkspaceNotification on workspaces whose Members include `from` |
+| `contracts.payment.authorized` / `.paid` | With a `pmProjectId`: records the payment on that project's `linkedContracts[]` entry (`payments[]`, `authorized`, `paid`, `contractId`, `currency`); adds the link if it is missing. Idempotent per `paymentId`. |
+| `contracts.variation.approved` | With a `pmProjectId`: sets the linked contract's `value` to `contractValue` (the value after the variation). |
+
+A project's `linkedContracts[]` entry carries, besides `no`/`name`/`status`/`linkedAt`: `contractId`, `value`, `currency`, `authorized` (sum of payments that cleared Payment Authorization), `paid` (sum marked Paid) and `payments[]` (`id`, `payable`, `status` Authorized|Paid, `at`). Contract lifecycle events keep these.
 | `auth.user.deactivated` | `Member.active` flipped to `false`; open task `assignee` cleared; audit entry |
 | `auth.user.reactivated` | `Member.active` flipped to `true`; audit entry |
 
