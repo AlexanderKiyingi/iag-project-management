@@ -46,6 +46,21 @@ func upsertProjectContractLink(d *models.Document, projectID string, link models
 	}
 	for i, existing := range p.LinkedContracts {
 		if existing.No == link.No {
+			// Lifecycle events carry no payments; keep what the money events
+			// recorded.
+			link.Payments, link.Authorized, link.Paid = existing.Payments, existing.Authorized, existing.Paid
+			if link.ContractID == "" {
+				link.ContractID = existing.ContractID
+			}
+			if link.Value == 0 {
+				link.Value = existing.Value
+			}
+			if link.Currency == "" {
+				link.Currency = existing.Currency
+			}
+			if link.LinkedAt == "" {
+				link.LinkedAt = existing.LinkedAt
+			}
 			p.LinkedContracts[i] = link
 			d.Projects[projectID] = p
 			return true
@@ -66,11 +81,14 @@ func (h *Handler) linkContractOnProject(ctx context.Context, env platformevents.
 	status := stringField(env.Data, "status")
 	zone := stringField(env.Data, "zone")
 	link := models.ProjectContractLink{
-		No:       no,
-		Name:     name,
-		Status:   status,
-		Zone:     zone,
-		LinkedAt: env.Time,
+		No:         no,
+		Name:       name,
+		Status:     status,
+		Zone:       zone,
+		LinkedAt:   env.Time,
+		ContractID: stringField(env.Data, "contractId"),
+		Value:      numberField(env.Data, "value"),
+		Currency:   stringField(env.Data, "currency"),
 	}
 	_, err := h.Svc.Mutate(ctx, owner, func(d *models.Document) error {
 		if upsertProjectContractLink(d, projectID, link) {

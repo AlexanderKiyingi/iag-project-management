@@ -75,6 +75,12 @@ func (h *Handler) Handle(ctx context.Context, env platformevents.Envelope) error
 		return h.handleAssistanceRequested(ctx, env)
 	case TypeMilestoneDueSoon:
 		return h.handleMilestoneDueSoon(ctx, env)
+	case TypeContractPaymentAuthorized:
+		return h.handleContractPayment(ctx, env, "Authorized")
+	case TypeContractPaymentPaid:
+		return h.handleContractPayment(ctx, env, "Paid")
+	case TypeContractVariationApproved:
+		return h.handleContractVariation(ctx, env)
 	case TypeUserDeactivated, TypeUserDeleted:
 		return h.handleUserDeactivated(ctx, env)
 	case TypeUserReactivated:
