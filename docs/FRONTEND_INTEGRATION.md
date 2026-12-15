@@ -506,9 +506,9 @@ WebSocket:
 | `contracts.milestone.due_soon` | WorkspaceNotification on workspaces whose Members include the milestone `owner` |
 | `contracts.assistance.requested` | Mention-style WorkspaceNotification on workspaces whose Members include `from` |
 | `contracts.payment.authorized` / `.paid` | With a `pmProjectId`: records the payment on that project's `linkedContracts[]` entry (`payments[]`, `authorized`, `paid`, `contractId`, `currency`); adds the link if it is missing. Idempotent per `paymentId`. |
-| `contracts.variation.approved` | With a `pmProjectId`: sets the linked contract's `value` to `contractValue` (the value after the variation). |
+| `contracts.variation.approved` | With a `pmProjectId`: sets the linked contract's `value` to `contractValue` (the value after the variation), `currency` to `contractCurrency`, and `otherValues` to `contractOtherValues`. |
 
-A project's `linkedContracts[]` entry carries, besides `no`/`name`/`status`/`linkedAt`: `contractId`, `value`, `currency`, `authorized` (sum of payments that cleared Payment Authorization), `paid` (sum marked Paid) and `payments[]` (`id`, `payable`, `status` Authorized|Paid, `at`). Contract lifecycle events keep these.
+A project's `linkedContracts[]` entry carries, besides `no`/`name`/`status`/`linkedAt`: `contractId`, `value`, `currency`, `authorized` (sum of payments that cleared Payment Authorization), `paid` (sum marked Paid) and `payments[]` (`id`, `payable`, `status` Authorized|Paid, `at`, `currency`). `value`, `authorized` and `paid` are in `currency`, the contract's main currency. A contract can also hold value in other currencies (added by approved variations) and be paid in them: those amounts are in `otherValues`, `otherAuthorized` and `otherPaid`, keyed by currency code (e.g. `{"USD": 40000}`), and are never added to the main-currency figures. Show one figure per currency. Contract lifecycle events keep these.
 | `auth.user.deactivated` | `Member.active` flipped to `false`; open task `assignee` cleared; audit entry |
 | `auth.user.reactivated` | `Member.active` flipped to `true`; audit entry |
 

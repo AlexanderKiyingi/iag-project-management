@@ -97,3 +97,79 @@ func TestNumberField(t *testing.T) {
 		t.Fatal("numberField")
 	}
 }
+
+func TestContractPaymentsKeepCurrenciesApart(t *testing.T) {
+	d := moneyDoc()
+	ugx := func(id string, n float64, st string) models.ProjectContractPayment {
+		return models.ProjectContractPayment{ID: id, Payable: n, Status: st, Currency: "UGX"}
+	}
+	usd := func(id string, n float64, st string) models.ProjectContractPayment {
+		return models.ProjectContractPayment{ID: id, Payable: n, Status: st, Currency: "USD"}
+	}
+	// The first event is a USD payment on a UGX contract: the link takes
+	// the contract's currency, not the payment's.
+	applyContractPayment(d, "PRJ-1", "CT-1", "c-1", "UGX", usd("u1", 300, "Paid"))
+	applyContractPayment(d, "PRJ-1", "CT-1", "c-1", "UGX", usd("u2", 200, "Authorized"))
+	applyContractPayment(d, "PRJ-1", "CT-1", "c-1", "UGX", ugx("g1", 1000, "Authorized"))
+	l := linkOf(t, d, "CT-1")
+	if l.Currency != "UGX" || l.Authorized != 1000 || l.Paid != 0 {
+		t.Fatalf("main = %+v", l)
+	}
+	if l.OtherAuthorized["USD"] != 500 || l.OtherPaid["USD"] != 300 || len(l.OtherAuthorized) != 1 {
+		t.Fatalf("other = %v / %v", l.OtherAuthorized, l.OtherPaid)
+	}
+	// An event without contractCurrency (older contract-management) does not
+	// move the main currency.
+	applyContractPayment(d, "PRJ-1", "CT-1", "c-1", "", usd("u3", 50, "Authorized"))
+	if l = linkOf(t, d, "CT-1"); l.Currency != "UGX" || l.OtherAuthorized["USD"] != 550 {
+		t.Fatalf("after legacy event = %+v", l)
+	}
+	// The contract's main currency changes to USD: the sums swap sides.
+	if !applyContractValues(&l, "", 0, "USD", nil, false) {
+		t.Fatal("currency change not applied")
+	}
+	if l.Authorized != 550 || l.Paid != 300 || l.OtherAuthorized["UGX"] != 1000 || l.OtherPaid != nil {
+		t.Fatalf("after switch = %+v", l)
+	}
+}
+
+func TestVariationAddsOtherCurrencyValue(t *testing.T) {
+	d := moneyDoc()
+	set := func(main string, value float64, others map[string]float64, has bool) bool {
+		return withProjectContract(d, "PRJ-1", "CT-1", func(l *models.ProjectContractLink) bool {
+			return applyContractValues(l, "c-1", value, main, others, has)
+		})
+	}
+	if !set("UGX", 1000, map[string]float64{"USD": 40000}, true) {
+		t.Fatal("variation changed nothing")
+	}
+	if set("UGX", 1000, map[string]float64{"USD": 40000}, true) {
+		t.Fatal("redelivered variation changed the project")
+	}
+	l := linkOf(t, d, "CT-1")
+	if l.Value != 1000 || l.Currency != "UGX" || l.OtherValues["USD"] != 40000 {
+		t.Fatalf("link = %+v", l)
+	}
+	// A lifecycle event without otherValues keeps them; one with {} clears.
+	upsertProjectContractLink(d, "p1", models.ProjectContractLink{No: "CT-1", Status: "Active"})
+	if linkOf(t, d, "CT-1").OtherValues["USD"] != 40000 {
+		t.Fatal("lifecycle event dropped other values")
+	}
+	upsertProjectContractLink(d, "p1", models.ProjectContractLink{No: "CT-1", Status: "Active", OtherValues: map[string]float64{}})
+	if len(linkOf(t, d, "CT-1").OtherValues) != 0 {
+		t.Fatal("empty otherValues did not clear")
+	}
+}
+
+func TestCurrencyMapField(t *testing.T) {
+	m, ok := currencyMapField(map[string]any{"o": map[string]any{"usd": 5.0, "EUR": "7"}}, "o")
+	if !ok || m["USD"] != 5 || m["EUR"] != 7 {
+		t.Fatalf("map = %v %v", m, ok)
+	}
+	if _, ok := currencyMapField(map[string]any{}, "o"); ok {
+		t.Fatal("absent key read as present")
+	}
+	if got := describeValues("UGX", 1000, map[string]float64{"USD": 4, "EUR": 2}); got != "UGX 1000.00 + EUR 2.00 + USD 4.00" {
+		t.Fatal(got)
+	}
+}

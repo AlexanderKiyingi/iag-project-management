@@ -48,7 +48,10 @@ func upsertProjectContractLink(d *models.Document, projectID string, link models
 		if existing.No == link.No {
 			// Lifecycle events carry no payments; keep what the money events
 			// recorded.
-			link.Payments, link.Authorized, link.Paid = existing.Payments, existing.Authorized, existing.Paid
+			link.Payments = existing.Payments
+			if link.OtherValues == nil {
+				link.OtherValues = existing.OtherValues
+			}
 			if link.ContractID == "" {
 				link.ContractID = existing.ContractID
 			}
@@ -61,6 +64,8 @@ func upsertProjectContractLink(d *models.Document, projectID string, link models
 			if link.LinkedAt == "" {
 				link.LinkedAt = existing.LinkedAt
 			}
+			// Re-sum rather than copy: the main currency may have changed.
+			sumContractPayments(&link)
 			p.LinkedContracts[i] = link
 			d.Projects[projectID] = p
 			return true
@@ -88,7 +93,14 @@ func (h *Handler) linkContractOnProject(ctx context.Context, env platformevents.
 		LinkedAt:   env.Time,
 		ContractID: stringField(env.Data, "contractId"),
 		Value:      numberField(env.Data, "value"),
-		Currency:   stringField(env.Data, "currency"),
+		Currency:   currencyCode(stringField(env.Data, "currency")),
+	}
+	if others, ok := currencyMapField(env.Data, "otherValues"); ok {
+		// Non-nil even when empty, so an emptied map replaces the old one.
+		link.OtherValues = nonEmpty(others)
+		if link.OtherValues == nil {
+			link.OtherValues = map[string]float64{}
+		}
 	}
 	_, err := h.Svc.Mutate(ctx, owner, func(d *models.Document) error {
 		if upsertProjectContractLink(d, projectID, link) {
