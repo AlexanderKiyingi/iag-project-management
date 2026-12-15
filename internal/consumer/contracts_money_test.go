@@ -173,3 +173,32 @@ func TestCurrencyMapField(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestMovingAContractBetweenProjects(t *testing.T) {
+	d := &models.Document{Projects: map[string]models.Project{
+		"p1": {ID: "p1", Code: "PRJ-1", LinkedContracts: []models.ProjectContractLink{{No: "CT-1"}, {No: "CT-2"}}},
+		"p2": {ID: "p2", Code: "PRJ-2"},
+	}}
+	if !projectHasContract(d, "PRJ-1", "CT-1") || projectHasContract(d, "p2", "CT-1") || projectHasContract(d, "nope", "CT-1") {
+		t.Fatal("projectHasContract")
+	}
+	// Link on the new project (by code), then detach from the old one only.
+	if !upsertProjectContractLink(d, "PRJ-2", models.ProjectContractLink{No: "CT-1", Name: "Pumps"}) {
+		t.Fatal("link on new project")
+	}
+	if !removeProjectContractLink(d, "PRJ-1", "CT-1") {
+		t.Fatal("detach from old project")
+	}
+	if removeProjectContractLink(d, "PRJ-1", "CT-1") {
+		t.Fatal("second detach changed something")
+	}
+	if got := d.Projects["p1"].LinkedContracts; len(got) != 1 || got[0].No != "CT-2" {
+		t.Fatalf("old project = %+v", got)
+	}
+	if !projectHasContract(d, "p2", "CT-1") {
+		t.Fatal("new project lost the contract")
+	}
+	if removeProjectContractLink(d, "nope", "CT-2") {
+		t.Fatal("unknown project changed")
+	}
+}

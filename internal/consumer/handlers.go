@@ -67,7 +67,9 @@ func (h *Handler) Handle(ctx context.Context, env platformevents.Envelope) error
 		return h.handlePurchaseRequisition(ctx, env, "Rejected")
 	case TypeContractCreated:
 		return h.handleContractCreated(ctx, env)
-	case TypeContractUpdated, TypeContractDeleted:
+	case TypeContractUpdated:
+		return h.handleContractUpdated(ctx, env)
+	case TypeContractDeleted:
 		return h.handleContractLifecycle(ctx, env)
 	case TypeContractStatusChanged:
 		return h.handleContractStatusChanged(ctx, env)
