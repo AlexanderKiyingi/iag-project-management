@@ -154,3 +154,22 @@ func envOr(key, fallback string) string {
 	}
 	return fallback
 }
+
+// TaskDueReminderDays is how many days ahead of its due date a task is
+// reminded (TASK_DUE_REMINDER_DAYS, default 7), for the admin settings report.
+func TaskDueReminderDays() int { return taskDueReminderDays() }
+
+// NotifyChannel is the channel reminders go out on (NOTIFY_CHANNEL, default
+// email), for the admin settings report.
+func NotifyChannel() string {
+	if ch := strings.TrimSpace(envOr("NOTIFY_CHANNEL", "email")); ch != "" {
+		return ch
+	}
+	return "email"
+}
+
+// NotifyDefaultRecipient is the fallback recipient (NOTIFY_DEFAULT_RECIPIENT),
+// for the admin settings report.
+func NotifyDefaultRecipient() string {
+	return strings.TrimSpace(os.Getenv("NOTIFY_DEFAULT_RECIPIENT"))
+}
