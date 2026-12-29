@@ -1438,6 +1438,10 @@ func (h *Entities) putProject(c *gin.Context) {
 		apierr.JSONStatus(c, http.StatusBadRequest, "invalid visibility")
 		return
 	}
+	if err := checkProjectDetails(p.Details); err != nil {
+		apierr.JSONStatus(c, http.StatusBadRequest, err.Error())
+		return
+	}
 	p.ID = id
 	isAdmin := auth.HasPerm(c, "pm.admin")
 	isNew := false
@@ -1468,6 +1472,7 @@ func (h *Entities) putProject(c *gin.Context) {
 			if p.LinkedContracts == nil {
 				p.LinkedContracts = existing.LinkedContracts
 			}
+			keepProjectDetails(&p, existing)
 			// ConversationID is server-managed; never let a client PUT set or
 			// wipe it.
 			p.ConversationID = existing.ConversationID

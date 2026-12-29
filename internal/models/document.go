@@ -73,9 +73,28 @@ type Project struct {
 	Visibility        string                `json:"visibility,omitempty"`
 	MemberIDs         []string              `json:"memberIds,omitempty"`
 	LinkedContracts   []ProjectContractLink `json:"linkedContracts,omitempty"`
+	// Details are the dates, people and value typed on the project itself.
+	// Once a contract is linked, contract-management's figures come first.
+	// A PUT that omits them keeps the stored ones; one that sends them
+	// replaces them all.
+	Details *ProjectDetails `json:"details,omitempty"`
 	// ConversationID is the iag-chat thread for this project's discussion,
 	// find-or-created on project creation. Empty when chat is not configured.
 	ConversationID string `json:"conversationId,omitempty"`
+}
+
+// ProjectDetails is what people enter about a project before it has a
+// contract. Dates are YYYY-MM-DD. A nil number was never entered.
+type ProjectDetails struct {
+	Contractor      string   `json:"contractor,omitempty"`
+	Manager         string   `json:"manager,omitempty"`
+	SiteEngineer    string   `json:"siteEngineer,omitempty"`
+	Category        string   `json:"category,omitempty"`
+	StartDate       string   `json:"startDate,omitempty"`
+	EndDate         string   `json:"endDate,omitempty"`
+	Currency        string   `json:"currency,omitempty"`
+	Value           *float64 `json:"value,omitempty"`
+	ProgressPercent *float64 `json:"progressPercent,omitempty"`
 }
 
 // ProjectContractLink records a contract-management contract tied to this project.
