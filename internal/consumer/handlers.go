@@ -81,6 +81,8 @@ func (h *Handler) Handle(ctx context.Context, env platformevents.Envelope) error
 		return h.handleContractPayment(ctx, env, "Authorized")
 	case TypeContractPaymentPaid:
 		return h.handleContractPayment(ctx, env, "Paid")
+	case TypeGovContractSynced:
+		return h.handleContractSynced(ctx, env)
 	case TypeContractVariationApproved:
 		return h.handleContractVariation(ctx, env)
 	case TypeUserDeactivated, TypeUserDeleted:

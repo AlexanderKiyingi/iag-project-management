@@ -105,19 +105,40 @@ type ProjectContractLink struct {
 	OtherValues     map[string]float64 `json:"otherValues,omitempty"`
 	OtherAuthorized map[string]float64 `json:"otherAuthorized,omitempty"`
 	OtherPaid       map[string]float64 `json:"otherPaid,omitempty"`
+
+	// Position is the rest of what contract-management says about payments,
+	// per currency, as read there at PositionAt. Empty until it has sent one.
+	Position   []ProjectContractPosition `json:"position,omitempty"`
+	PositionAt string                    `json:"positionAt,omitempty"`
 }
+
+// ProjectContractPosition is one currency's money that is neither authorized
+// nor paid: milestone values, payments still in approval, and retention.
+type ProjectContractPosition struct {
+	Currency          string  `json:"currency"`
+	Scheduled         float64 `json:"scheduled"`
+	InApproval        float64 `json:"inApproval"`
+	RetentionHeld     float64 `json:"retentionHeld"`
+	RetentionReleased float64 `json:"retentionReleased"`
+}
+
+// ContractPaymentInApproval is a payment raised but not yet authorized.
+const ContractPaymentInApproval = "In approval"
 
 // ProjectContractPayment is one contract-management payment on a linked
 // contract, keyed by its payment id so a redelivered event changes nothing.
 type ProjectContractPayment struct {
 	ID      string  `json:"id"`
 	Payable float64 `json:"payable"`
-	// Status is Authorized or Paid.
+	// Status is In approval, Authorized or Paid.
 	Status string `json:"status"`
 	At     string `json:"at,omitempty"`
 	// Currency of Payable; empty on payments recorded before currencies
 	// were kept, which count as the contract's main currency.
 	Currency string `json:"currency,omitempty"`
+	// Milestone it pays, and the retention withheld from it.
+	Milestone string  `json:"milestone,omitempty"`
+	Retention float64 `json:"retention,omitempty"`
 }
 
 const (
