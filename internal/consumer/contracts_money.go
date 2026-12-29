@@ -151,14 +151,17 @@ func applyContractPayment(d *models.Document, projectID, no, contractID, main st
 	})
 }
 
-// sumContractPayments recomputes Authorized (every payment, since a paid one
-// was authorized first) and Paid from Payments: main-currency payments into
+// sumContractPayments recomputes Authorized (every payment past approval,
+// since a paid one was authorized first) and Paid from Payments: main-currency payments into
 // Authorized and Paid, the rest per currency into OtherAuthorized and
 // OtherPaid. Amounts in different currencies are never added together.
 func sumContractPayments(l *models.ProjectContractLink) {
 	var authorized, paid float64
 	oa, op := map[string]float64{}, map[string]float64{}
 	for _, p := range l.Payments {
+		if p.Status == models.ContractPaymentInApproval {
+			continue // raised, but finance has not been told to pay it
+		}
 		if p.Currency == "" || p.Currency == l.Currency {
 			authorized += p.Payable
 			if p.Status == "Paid" {

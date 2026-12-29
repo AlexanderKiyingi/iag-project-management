@@ -52,6 +52,7 @@ func upsertProjectContractLink(d *models.Document, projectID string, link models
 			// Lifecycle events carry no payments; keep what the money events
 			// recorded.
 			link.Payments = existing.Payments
+			link.Position, link.PositionAt = existing.Position, existing.PositionAt
 			if link.OtherValues == nil {
 				link.OtherValues = existing.OtherValues
 			}
