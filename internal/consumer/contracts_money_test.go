@@ -65,7 +65,7 @@ func TestContractLifecycleKeepsMoney(t *testing.T) {
 	p := d.Projects["p1"]
 	p.LinkedContracts[0].Value = 1000
 	d.Projects["p1"] = p
-	upsertProjectContractLink(d, "p1", models.ProjectContractLink{No: "CT-1", Name: "Borehole (renamed)", Status: "Completed"})
+	upsertProjectContractLink(d, "p1", models.ProjectContractLink{No: "CT-1", Name: "Borehole (renamed)", Status: "Completed"}, false)
 	l := linkOf(t, d, "CT-1")
 	if l.Paid != 250 || l.Value != 1000 || len(l.Payments) != 1 || l.Status != "Completed" || l.Name != "Borehole (renamed)" {
 		t.Fatalf("link = %+v", l)
@@ -151,11 +151,11 @@ func TestVariationAddsOtherCurrencyValue(t *testing.T) {
 		t.Fatalf("link = %+v", l)
 	}
 	// A lifecycle event without otherValues keeps them; one with {} clears.
-	upsertProjectContractLink(d, "p1", models.ProjectContractLink{No: "CT-1", Status: "Active"})
+	upsertProjectContractLink(d, "p1", models.ProjectContractLink{No: "CT-1", Status: "Active"}, false)
 	if linkOf(t, d, "CT-1").OtherValues["USD"] != 40000 {
 		t.Fatal("lifecycle event dropped other values")
 	}
-	upsertProjectContractLink(d, "p1", models.ProjectContractLink{No: "CT-1", Status: "Active", OtherValues: map[string]float64{}})
+	upsertProjectContractLink(d, "p1", models.ProjectContractLink{No: "CT-1", Status: "Active", OtherValues: map[string]float64{}}, false)
 	if len(linkOf(t, d, "CT-1").OtherValues) != 0 {
 		t.Fatal("empty otherValues did not clear")
 	}
@@ -183,7 +183,7 @@ func TestMovingAContractBetweenProjects(t *testing.T) {
 		t.Fatal("projectHasContract")
 	}
 	// Link on the new project (by code), then detach from the old one only.
-	if !upsertProjectContractLink(d, "PRJ-2", models.ProjectContractLink{No: "CT-1", Name: "Pumps"}) {
+	if !upsertProjectContractLink(d, "PRJ-2", models.ProjectContractLink{No: "CT-1", Name: "Pumps"}, false) {
 		t.Fatal("link on new project")
 	}
 	if !removeProjectContractLink(d, "PRJ-1", "CT-1") {
@@ -200,5 +200,22 @@ func TestMovingAContractBetweenProjects(t *testing.T) {
 	}
 	if removeProjectContractLink(d, "nope", "CT-2") {
 		t.Fatal("unknown project changed")
+	}
+}
+
+// The manager's name follows contract-management: an event without one (an
+// older service) keeps it, and an empty one clears it.
+func TestContractManagerFollows(t *testing.T) {
+	d := &models.Document{Projects: map[string]models.Project{"p1": {ID: "p1"}}}
+	steps := []struct {
+		name string
+		sent bool
+		want string
+	}{{"Ann Akello", true, "Ann Akello"}, {"", false, "Ann Akello"}, {"Ben Okot", true, "Ben Okot"}, {"", true, ""}}
+	for i, s := range steps {
+		upsertProjectContractLink(d, "p1", models.ProjectContractLink{No: "CT-1", ManagerName: s.name}, s.sent)
+		if got := d.Projects["p1"].LinkedContracts[0].ManagerName; got != s.want {
+			t.Fatalf("step %d: %q, want %q", i, got, s.want)
+		}
 	}
 }

@@ -26,7 +26,10 @@ func (h *Handler) resolveContractProject(ctx context.Context, data map[string]an
 	return owner, projectID, ok
 }
 
-func upsertProjectContractLink(d *models.Document, projectID string, link models.ProjectContractLink) bool {
+// upsertProjectContractLink adds or refreshes a contract on its project. Fields
+// the event did not carry keep what is there. The manager's name is one of
+// them, and can also be cleared, so the caller says whether it was carried.
+func upsertProjectContractLink(d *models.Document, projectID string, link models.ProjectContractLink, hasManager bool) bool {
 	if d.Projects == nil {
 		return false
 	}
@@ -54,6 +57,9 @@ func upsertProjectContractLink(d *models.Document, projectID string, link models
 			}
 			if link.ContractID == "" {
 				link.ContractID = existing.ContractID
+			}
+			if !hasManager {
+				link.ManagerName = existing.ManagerName
 			}
 			if link.Value == 0 {
 				link.Value = existing.Value
@@ -95,6 +101,8 @@ func (h *Handler) linkContractOnProject(ctx context.Context, env platformevents.
 		Value:      numberField(env.Data, "value"),
 		Currency:   currencyCode(stringField(env.Data, "currency")),
 	}
+	_, hasManager := env.Data["managerName"]
+	link.ManagerName = strings.TrimSpace(stringField(env.Data, "managerName"))
 	if others, ok := currencyMapField(env.Data, "otherValues"); ok {
 		// Non-nil even when empty, so an emptied map replaces the old one.
 		link.OtherValues = nonEmpty(others)
@@ -106,7 +114,7 @@ func (h *Handler) linkContractOnProject(ctx context.Context, env platformevents.
 		// Notify only when the contract is new on the project: updates to a
 		// linked contract (name, status, value) arrive on every edit.
 		isNew := !projectHasContract(d, projectID, no)
-		if upsertProjectContractLink(d, projectID, link) && isNew {
+		if upsertProjectContractLink(d, projectID, link, hasManager) && isNew {
 			d.Notifications = append(d.Notifications, models.WorkspaceNotification{
 				ID:    nextNotificationID(d),
 				Icon:  "contract",

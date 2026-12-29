@@ -91,6 +91,8 @@ type ProjectContractLink struct {
 	// cleared Payment Authorization, and what is marked Paid). All three are
 	// in Currency, the contract's main currency.
 	ContractID string                   `json:"contractId,omitempty"`
+	// ManagerName is who manages the contract, chosen in contract-management.
+	ManagerName string `json:"managerName,omitempty"`
 	Value      float64                  `json:"value,omitempty"`
 	Currency   string                   `json:"currency,omitempty"`
 	Authorized float64                  `json:"authorized,omitempty"`
