@@ -115,6 +115,7 @@ func (h *Entities) createPhase(c *gin.Context) {
 		if in.ID == "" {
 			in.ID = nextStringID("PH", d.Phases, func(p models.Phase) string { return p.ID })
 		}
+		in.Code = codeIfBlank(in.Code, "PH", d.Phases, func(p models.Phase) string { return p.Code })
 		in.Status = defaultStatus(in.Status, models.PhaseStatusDefault)
 		in.Progress = models.ClampProgress(in.Progress)
 		in.CreatedAt = today()
@@ -286,6 +287,7 @@ func (h *Entities) createActivity(c *gin.Context) {
 		if in.ID == "" {
 			in.ID = nextStringID("ACT", d.Activities, func(a models.Activity) string { return a.ID })
 		}
+		in.Code = codeIfBlank(in.Code, "ACT", d.Activities, func(a models.Activity) string { return a.Code })
 		in.Status = defaultStatus(in.Status, models.ActivityStatusDefault)
 		in.Progress = models.ClampProgress(in.Progress)
 		in.CreatedAt = today()
