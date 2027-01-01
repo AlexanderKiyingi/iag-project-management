@@ -6,13 +6,13 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/alvor-technologies/iag-platform-go/apierr"
 	"github.com/gin-gonic/gin"
 	"github.com/iag/project-management/backend/internal/middleware"
 	"github.com/iag/project-management/backend/internal/models"
 	"github.com/iag/project-management/backend/internal/store"
-	"github.com/iag/project-management/backend/internal/workspace"
 	"github.com/iag/project-management/backend/internal/visibility"
-	"github.com/alvor-technologies/iag-platform-go/apierr"
+	"github.com/iag/project-management/backend/internal/workspace"
 )
 
 func userID(c *gin.Context) (string, bool) {
@@ -55,6 +55,11 @@ func mutate(c *gin.Context, svc *workspace.Service, fn func(*models.Document) er
 			apierr.JSONStatus(c, http.StatusConflict, "version conflict")
 			return
 		}
+		var refused *refusedError
+		if errors.As(err, &refused) {
+			apierr.JSONStatus(c, http.StatusConflict, refused.msg)
+			return
+		}
 		if strings.Contains(strings.ToLower(err.Error()), "not found") {
 			apierr.JSONStatus(c, http.StatusNotFound, err.Error())
 			return
@@ -76,3 +81,9 @@ func writeMutationError(c *gin.Context, err error) {
 	}
 	apierr.JSONStatus(c, http.StatusInternalServerError, "operation failed")
 }
+
+// refusedError is a mutation the service will not carry out, with the reason
+// and what to do instead. It answers 409.
+type refusedError struct{ msg string }
+
+func (e *refusedError) Error() string { return e.msg }

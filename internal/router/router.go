@@ -86,6 +86,7 @@ func New(opts Options) *gin.Engine {
 		JWKSURL:  opts.Cfg.JWKSURL,
 		Issuer:   opts.Cfg.JWTIssuer,
 		Audience: "iag.share",
+		CheckURL: opts.Cfg.ShareCheckURL,
 	}).Register(r)
 
 	if opts.PlatformAuth != nil {
@@ -119,6 +120,8 @@ func New(opts Options) *gin.Engine {
 	(&handlers.Entities{Svc: svc, Files: opts.FileStore, Users: usersclient.New(opts.Cfg.UsersAPIURL), Chat: chat.New(opts.Cfg)}).Register(api)
 	(&handlers.PlatformStatus{Cfg: opts.Cfg, Repo: opts.Repo}).Register(api)
 	(&handlers.Audit{Pool: opts.Repo.Pool()}).Register(api)
+	// Read-only report of this service's settings for IAG Admin.
+	api.GET("/admin/settings", auth.RequireStaff(), auth.RequirePerm("pm.admin"), gin.WrapF(SettingsRegistry(opts.Cfg).Handler()))
 	(&handlers.Search{Svc: opts.Search, WsSvc: svc}).Register(api)
 
 	return r

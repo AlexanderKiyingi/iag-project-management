@@ -147,6 +147,7 @@ func (h *Entities) Register(rg *gin.RouterGroup) {
 	rg.DELETE("/sections/:id", authz, h.deleteSection)
 	rg.POST("/requisitions", authz, h.createRequisition)
 	rg.GET("/requisitions", auth.RequireWorkspaceRead(), h.listRequisitions)
+	rg.DELETE("/requisitions/:id", authz, h.deleteRequisition)
 
 	rg.POST("/workspace/members", authz, auth.RequirePerm("pm.admin"), h.addMember)
 	rg.PATCH("/workspace/org", authz, auth.RequirePerm("pm.admin"), h.setOrg)
@@ -280,7 +281,7 @@ func (h *Entities) createTask(c *gin.Context) {
 		if claims != nil {
 			email = claims.Email
 		}
-		publishTaskAssigned(c.Request.Context(), h.Svc.Events, h.Svc.Repo, created, actor, email)
+		publishTaskAssigned(c.Request.Context(), h.Svc.Events, h.Svc.Repo, created, actor, email, workspaceMembers(ws))
 	}
 	c.JSON(http.StatusOK, gin.H{"task": created, "version": ws.Version})
 }
@@ -328,7 +329,7 @@ func (h *Entities) patchTask(c *gin.Context) {
 		if claims != nil {
 			email = claims.Email
 		}
-		publishTaskAssigned(c.Request.Context(), h.Svc.Events, h.Svc.Repo, updated, actor, email)
+		publishTaskAssigned(c.Request.Context(), h.Svc.Events, h.Svc.Repo, updated, actor, email, workspaceMembers(ws))
 	}
 	respondWorkspace(c, ws)
 }
@@ -559,7 +560,7 @@ func (h *Entities) createTasksBulk(c *gin.Context) {
 			if strings.TrimSpace(t.Assignee) == "" {
 				continue
 			}
-			publishTaskAssigned(c.Request.Context(), h.Svc.Events, h.Svc.Repo, t, actor, email)
+			publishTaskAssigned(c.Request.Context(), h.Svc.Events, h.Svc.Repo, t, actor, email, workspaceMembers(ws))
 		}
 	}
 	c.JSON(http.StatusOK, gin.H{"tasks": created, "version": ws.Version})
@@ -626,7 +627,7 @@ func (h *Entities) patchTasksBulk(c *gin.Context) {
 			if strings.TrimSpace(ch.updated.Assignee) == "" || ch.updated.Assignee == ch.prev {
 				continue
 			}
-			publishTaskAssigned(c.Request.Context(), h.Svc.Events, h.Svc.Repo, ch.updated, actor, email)
+			publishTaskAssigned(c.Request.Context(), h.Svc.Events, h.Svc.Repo, ch.updated, actor, email, workspaceMembers(ws))
 		}
 	}
 	respondWorkspace(c, ws)
@@ -1424,6 +1425,22 @@ func nextProjectCode(d *models.Document) string {
 	return fmt.Sprintf("PRJ-%04d", max+1)
 }
 
+// codeIfBlank keeps a code the client sent, and otherwise gives the next one in
+// the workspace: PH-0001 for a phase, ACT-0001 for an activity. Callers hold the
+// workspace lock (Svc.Mutate), so two saves cannot get the same code.
+func codeIfBlank[T any](sent, prefix string, rows []T, codeOf func(T) string) string {
+	if sent = strings.TrimSpace(sent); sent != "" {
+		return sent
+	}
+	max := 0
+	for _, row := range rows {
+		if n, err := strconv.Atoi(strings.TrimPrefix(codeOf(row), prefix+"-")); err == nil && strings.HasPrefix(codeOf(row), prefix+"-") && n > max {
+			max = n
+		}
+	}
+	return fmt.Sprintf("%s-%04d", prefix, max+1)
+}
+
 func (h *Entities) putProject(c *gin.Context) {
 	id := c.Param("id")
 	var p models.Project
@@ -1435,6 +1452,10 @@ func (h *Entities) putProject(c *gin.Context) {
 	case "", models.ProjectVisibilityWorkspace, models.ProjectVisibilityMembersOnly:
 	default:
 		apierr.JSONStatus(c, http.StatusBadRequest, "invalid visibility")
+		return
+	}
+	if err := checkProjectDetails(p.Details); err != nil {
+		apierr.JSONStatus(c, http.StatusBadRequest, err.Error())
 		return
 	}
 	p.ID = id
@@ -1467,6 +1488,7 @@ func (h *Entities) putProject(c *gin.Context) {
 			if p.LinkedContracts == nil {
 				p.LinkedContracts = existing.LinkedContracts
 			}
+			keepProjectDetails(&p, existing)
 			// ConversationID is server-managed; never let a client PUT set or
 			// wipe it.
 			p.ConversationID = existing.ConversationID
@@ -1614,6 +1636,62 @@ func (h *Entities) createRequisition(c *gin.Context) {
 		}
 	}
 	c.JSON(http.StatusOK, gin.H{"requisition": created, "version": ws.Version})
+}
+
+// errRequisitionSettled is a delete refused because the requisition has been
+// approved or already reached finance — money may have moved on it, and the
+// record is the audit trail of that.
+var errRequisitionSettled = errors.New("requisition has been approved or sent to finance and cannot be deleted")
+
+// removeRequisition drops a cash requisition from the document unless it has
+// been approved or handed to finance. A draft or a request still waiting on
+// its approvers is the requester's to withdraw; once a desk has signed it,
+// withdrawing is a rejection, not a deletion.
+func removeRequisition(d *models.Document, id int) error {
+	for i, r := range d.Requisitions {
+		if r.ID != id {
+			continue
+		}
+		if r.FinanceApRef != nil && *r.FinanceApRef != "" {
+			return errRequisitionSettled
+		}
+		switch strings.ToLower(strings.TrimSpace(r.Status)) {
+		case "approved", "paid", "payment authorized", "approved for procurement":
+			return errRequisitionSettled
+		}
+		d.Requisitions = append(d.Requisitions[:i], d.Requisitions[i+1:]...)
+		return nil
+	}
+	return fmt.Errorf("requisition not found")
+}
+
+func (h *Entities) deleteRequisition(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		apierr.JSONStatus(c, http.StatusBadRequest, "invalid id")
+		return
+	}
+	uid, ok := requireUserID(c)
+	if !ok {
+		return
+	}
+	actor := c.GetHeader("X-Workspace-User")
+	ws, err := h.Svc.Mutate(c.Request.Context(), uid, func(d *models.Document) error {
+		if err := removeRequisition(d, id); err != nil {
+			return err
+		}
+		models.AppendAudit(d, actor, "requisition.deleted", fmt.Sprintf("deleted requisition #%d", id), nil)
+		return nil
+	})
+	if errors.Is(err, errRequisitionSettled) {
+		apierr.JSONStatus(c, http.StatusConflict, err.Error())
+		return
+	}
+	if err != nil {
+		writeMutationError(c, err)
+		return
+	}
+	respondWorkspace(c, ws)
 }
 
 func (h *Entities) addMember(c *gin.Context) {

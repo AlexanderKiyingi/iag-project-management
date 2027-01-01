@@ -73,9 +73,28 @@ type Project struct {
 	Visibility        string                `json:"visibility,omitempty"`
 	MemberIDs         []string              `json:"memberIds,omitempty"`
 	LinkedContracts   []ProjectContractLink `json:"linkedContracts,omitempty"`
+	// Details are the dates, people and value typed on the project itself.
+	// Once a contract is linked, contract-management's figures come first.
+	// A PUT that omits them keeps the stored ones; one that sends them
+	// replaces them all.
+	Details *ProjectDetails `json:"details,omitempty"`
 	// ConversationID is the iag-chat thread for this project's discussion,
 	// find-or-created on project creation. Empty when chat is not configured.
 	ConversationID string `json:"conversationId,omitempty"`
+}
+
+// ProjectDetails is what people enter about a project before it has a
+// contract. Dates are YYYY-MM-DD. A nil number was never entered.
+type ProjectDetails struct {
+	Contractor      string   `json:"contractor,omitempty"`
+	Manager         string   `json:"manager,omitempty"`
+	SiteEngineer    string   `json:"siteEngineer,omitempty"`
+	Category        string   `json:"category,omitempty"`
+	StartDate       string   `json:"startDate,omitempty"`
+	EndDate         string   `json:"endDate,omitempty"`
+	Currency        string   `json:"currency,omitempty"`
+	Value           *float64 `json:"value,omitempty"`
+	ProgressPercent *float64 `json:"progressPercent,omitempty"`
 }
 
 // ProjectContractLink records a contract-management contract tied to this project.
@@ -85,6 +104,60 @@ type ProjectContractLink struct {
 	Status   string `json:"status"`
 	Zone     string `json:"zone,omitempty"`
 	LinkedAt string `json:"linkedAt"`
+
+	// Money, from contract-management's events. Value is the contract value
+	// after approved variations; Authorized and Paid sum Payments (what has
+	// cleared Payment Authorization, and what is marked Paid). All three are
+	// in Currency, the contract's main currency.
+	ContractID string                   `json:"contractId,omitempty"`
+	// ManagerName is who manages the contract, chosen in contract-management.
+	ManagerName string `json:"managerName,omitempty"`
+	Value      float64                  `json:"value,omitempty"`
+	Currency   string                   `json:"currency,omitempty"`
+	Authorized float64                  `json:"authorized,omitempty"`
+	Paid       float64                  `json:"paid,omitempty"`
+	Payments   []ProjectContractPayment `json:"payments,omitempty"`
+
+	// A contract can also hold value in other currencies, added by approved
+	// variations, and be paid in them. Those amounts are kept per currency
+	// code and never added to the main-currency figures above.
+	OtherValues     map[string]float64 `json:"otherValues,omitempty"`
+	OtherAuthorized map[string]float64 `json:"otherAuthorized,omitempty"`
+	OtherPaid       map[string]float64 `json:"otherPaid,omitempty"`
+
+	// Position is the rest of what contract-management says about payments,
+	// per currency, as read there at PositionAt. Empty until it has sent one.
+	Position   []ProjectContractPosition `json:"position,omitempty"`
+	PositionAt string                    `json:"positionAt,omitempty"`
+}
+
+// ProjectContractPosition is one currency's money that is neither authorized
+// nor paid: milestone values, payments still in approval, and retention.
+type ProjectContractPosition struct {
+	Currency          string  `json:"currency"`
+	Scheduled         float64 `json:"scheduled"`
+	InApproval        float64 `json:"inApproval"`
+	RetentionHeld     float64 `json:"retentionHeld"`
+	RetentionReleased float64 `json:"retentionReleased"`
+}
+
+// ContractPaymentInApproval is a payment raised but not yet authorized.
+const ContractPaymentInApproval = "In approval"
+
+// ProjectContractPayment is one contract-management payment on a linked
+// contract, keyed by its payment id so a redelivered event changes nothing.
+type ProjectContractPayment struct {
+	ID      string  `json:"id"`
+	Payable float64 `json:"payable"`
+	// Status is In approval, Authorized or Paid.
+	Status string `json:"status"`
+	At     string `json:"at,omitempty"`
+	// Currency of Payable; empty on payments recorded before currencies
+	// were kept, which count as the contract's main currency.
+	Currency string `json:"currency,omitempty"`
+	// Milestone it pays, and the retention withheld from it.
+	Milestone string  `json:"milestone,omitempty"`
+	Retention float64 `json:"retention,omitempty"`
 }
 
 const (

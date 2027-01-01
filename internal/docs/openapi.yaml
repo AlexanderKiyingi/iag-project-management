@@ -163,6 +163,21 @@ components:
         text: { type: string }
         mentions: { type: array, items: { type: string } }
         time: { type: string }
+    ProjectDetails:
+      type: object
+      description: >-
+        What people enter on the project itself. Left out of a PUT, the stored
+        details are kept; sent, they replace all of them.
+      properties:
+        contractor: { type: string }
+        manager: { type: string }
+        siteEngineer: { type: string }
+        category: { type: string }
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date }
+        currency: { type: string }
+        value: { type: number, minimum: 0 }
+        progressPercent: { type: number, minimum: 0, maximum: 100 }
     ProjectStatusUpdate:
       type: object
       properties:
@@ -970,7 +985,7 @@ paths:
           name: id
           required: true
           schema: { type: string }
-      requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: true, properties: { details: { $ref: '#/components/schemas/ProjectDetails' } } } } } }
       responses: { '200': { description: ok } }
 
   /api/v1/requisitions:
@@ -979,6 +994,19 @@ paths:
       summary: Create a requisition (publishes pm.requisition.submitted)
       requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
       responses: { '200': { description: ok } }
+    get:
+      tags: [requisitions]
+      summary: List requisitions
+      responses: { '200': { description: ok } }
+  /api/v1/requisitions/{id}:
+    delete:
+      tags: [requisitions]
+      summary: Delete a requisition that has not been approved or sent to finance
+      parameters: [{ $ref: '#/components/parameters/EntityID' }]
+      responses:
+        '200': { description: ok }
+        '404': { description: not found }
+        '409': { description: approved or already at finance — withdraw through the approval verbs instead }
 
   /api/v1/files:
     post:
