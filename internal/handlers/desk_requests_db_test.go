@@ -327,6 +327,27 @@ func TestProjectUpdatesPostAndSupersede(t *testing.T) {
 		t.Fatalf("first should be superseded by second: %v", got)
 	}
 
+	// An older update cannot be withdrawn over the newer figure.
+	if code, _ := call(t, r, p, "POST", base+"/"+first+"/supersede", map[string]any{"reason": "Late correction"}); code != 409 {
+		t.Fatalf("supersede older = %d", code)
+	}
+	if progress() != 75 {
+		t.Fatalf("older supersede moved progress to %d", progress())
+	}
+	// Even with two posted rows (older one forced back to Posted), the newer decides.
+	if _, err := svc.Repo.Pool().Exec(ctx, `UPDATE pm_project_updates SET status='Posted' WHERE id=$1`, first); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := call(t, r, p, "POST", base+"/"+first+"/supersede", map[string]any{"reason": "Late correction"}); code != 200 {
+		t.Fatalf("supersede older while newer stands = %d", code)
+	}
+	if progress() != 75 {
+		t.Fatalf("progress put back over the newer figure: %d", progress())
+	}
+	if _, err := svc.Repo.Pool().Exec(ctx, `UPDATE pm_project_updates SET status='Superseded' WHERE id=$1`, first); err != nil {
+		t.Fatal(err)
+	}
+
 	// Superseding the current one puts the activity back and keeps the row.
 	if code, _ := call(t, r, p, "POST", base+"/"+second+"/supersede", nil); code != 400 {
 		t.Fatalf("supersede without reason = %d", code)

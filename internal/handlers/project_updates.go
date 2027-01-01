@@ -472,7 +472,16 @@ func (h *ProjectUpdates) supersede(c *gin.Context) {
 		apierr.JSONStatus(c, http.StatusConflict, "Only a posted update can be superseded.")
 		return
 	}
-	if cur.PreviousProgress != nil {
+	// Only the latest posted update decides the figure. If a newer one stands
+	// for this activity, withdrawing this one must not put progress back over it.
+	var newer int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM pm_project_updates WHERE workspace_id=$1 AND activity_id=$2
+		AND status='Posted' AND id<>$3 AND posted_at > (SELECT posted_at FROM pm_project_updates WHERE workspace_id=$1 AND id=$3)`,
+		ws.ID, cur.ActivityID, cur.ID).Scan(&newer); err != nil {
+		apierr.JSONStatus(c, http.StatusInternalServerError, "could not save the update")
+		return
+	}
+	if cur.PreviousProgress != nil && newer == 0 {
 		if _, err := h.setActivityProgress(ctx, uid, cur.ActivityID, *cur.PreviousProgress); err != nil && !strings.Contains(err.Error(), "not found") {
 			writeMutationError(c, err)
 			return
