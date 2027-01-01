@@ -1425,6 +1425,22 @@ func nextProjectCode(d *models.Document) string {
 	return fmt.Sprintf("PRJ-%04d", max+1)
 }
 
+// codeIfBlank keeps a code the client sent, and otherwise gives the next one in
+// the workspace: PH-0001 for a phase, ACT-0001 for an activity. Callers hold the
+// workspace lock (Svc.Mutate), so two saves cannot get the same code.
+func codeIfBlank[T any](sent, prefix string, rows []T, codeOf func(T) string) string {
+	if sent = strings.TrimSpace(sent); sent != "" {
+		return sent
+	}
+	max := 0
+	for _, row := range rows {
+		if n, err := strconv.Atoi(strings.TrimPrefix(codeOf(row), prefix+"-")); err == nil && strings.HasPrefix(codeOf(row), prefix+"-") && n > max {
+			max = n
+		}
+	}
+	return fmt.Sprintf("%s-%04d", prefix, max+1)
+}
+
 func (h *Entities) putProject(c *gin.Context) {
 	id := c.Param("id")
 	var p models.Project
