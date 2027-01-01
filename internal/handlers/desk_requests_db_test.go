@@ -245,8 +245,11 @@ func TestDeskRequestsEndToEnd(t *testing.T) {
 		t.Fatalf("doc create = %d %v", code, d)
 	}
 	did := "DOC-" + year + "-0001"
-	if code, _ := call(t, r, owner, "POST", docs+"/"+did+"/cancel", nil); code != 200 {
-		t.Fatalf("cancel draft = %d", code)
+	if code, _ := call(t, r, owner, "POST", docs+"/"+did+"/cancel", nil); code != 400 {
+		t.Fatalf("cancel without a reason = %d", code)
+	}
+	if code, m := call(t, r, owner, "POST", docs+"/"+did+"/cancel", map[string]any{"reason": "Raised twice"}); code != 200 || field(m, "request", "status") != "Cancelled" || !strings.Contains(field(m, "request", "notes").(string), "Raised twice") {
+		t.Fatalf("cancel draft = %d %v", code, m)
 	}
 	_, d = call(t, r, owner, "POST", docs, map[string]any{"project": "Bridge", "description": "Permit", "documentType": "Certificate"})
 	did = "DOC-" + year + "-0002"
@@ -257,6 +260,20 @@ func TestDeskRequestsEndToEnd(t *testing.T) {
 	}
 	if code, m := call(t, r, boss, "POST", docs+"/"+did+"/provide", nil); code != 200 || field(m, "request", "status") != "Provided" {
 		t.Fatalf("provide = %d %v", code, m)
+	}
+	// Cancelling an approved request: only the person who raised it, and not once provided.
+	call(t, r, owner, "POST", docs, map[string]any{"project": "Bridge", "description": "Survey", "documentType": "Survey"})
+	cid := "DOC-" + year + "-0003"
+	call(t, r, owner, "POST", docs+"/"+cid+"/submit", nil)
+	call(t, r, boss, "POST", docs+"/"+cid+"/approve", nil)
+	if code, _ := call(t, r, boss, "POST", docs+"/"+cid+"/cancel", map[string]any{"reason": "Not mine"}); code != 403 {
+		t.Fatalf("someone else cancelling an approved request = %d", code)
+	}
+	if code, m := call(t, r, owner, "POST", docs+"/"+cid+"/cancel", map[string]any{"reason": "No longer needed"}); code != 200 || field(m, "request", "status") != "Cancelled" {
+		t.Fatalf("owner cancelling an approved request = %d %v", code, m)
+	}
+	if code, _ := call(t, r, owner, "POST", docs+"/"+did+"/cancel", map[string]any{"reason": "Too late"}); code != 409 {
+		t.Fatalf("cancelling a provided request = %d", code)
 	}
 	// A request is not visible under the other kind.
 	if code, _ := call(t, r, owner, "GET", base+"/"+did, nil); code != 404 {

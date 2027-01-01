@@ -639,9 +639,19 @@ func (h *DeskRequests) verb(c *gin.Context, kind, verb string) {
 			next.AmendedReturnTo = "Requester"
 		}
 	case "cancel":
-		if cur.Status != stDraft && cur.Status != stSubmitted && cur.Status != stReturned {
+		if cur.Status != stDraft && cur.Status != stSubmitted && cur.Status != stReturned && cur.Status != stApproved {
 			fail(http.StatusConflict, "This request can no longer be cancelled.")
 			return
+		}
+		if note == "" {
+			fail(http.StatusBadRequest, "Say why the request is cancelled.")
+			return
+		}
+		// The reason stays with the request, after anything already in the notes.
+		if strings.TrimSpace(next.Notes) == "" {
+			next.Notes = "Cancelled: " + note
+		} else {
+			next.Notes = next.Notes + "\nCancelled: " + note
 		}
 		if hasWalk && !state.Status.Terminal() {
 			if newState, err = eng.Cancel(state, actor, note); err != nil {
@@ -704,11 +714,11 @@ func (h *DeskRequests) verb(c *gin.Context, kind, verb string) {
 		amendment_reason=$6, amended_by=$7, amended_at=COALESCE($8, amended_at), amended_return_to=$9,
 		rejection_reason=$10, rejected_by=$11, rejected_at=COALESCE($12, rejected_at),
 		fleet_request_id=$13, sent_to_fleet_by=$14, sent_to_fleet_at=COALESCE($15, sent_to_fleet_at),
-		updated_at=now() WHERE workspace_id=$1 AND kind=$2 AND id=$3`,
+		notes=$16, updated_at=now() WHERE workspace_id=$1 AND kind=$2 AND id=$3`,
 		wsID, kind, cur.ID, next.Status, nullJSON(raw),
 		next.AmendmentReason, next.AmendedBy, stampIf(verb == "amend", now), next.AmendedReturnTo,
 		next.RejectionReason, next.RejectedBy, stampIf(verb == "reject", now),
-		next.FleetRequestID, next.SentToFleetBy, fleetAt)
+		next.FleetRequestID, next.SentToFleetBy, fleetAt, next.Notes)
 	if err == nil {
 		err = tx.Commit(ctx)
 	}
