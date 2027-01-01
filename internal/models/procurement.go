@@ -78,6 +78,27 @@ type ProcurementRequisition struct {
 	Items     []ProcurementLineItem `json:"items"`
 	Notes     string                `json:"notes"`
 	LinkedPO  string                `json:"linkedPO,omitempty"`
+
+	// Where the request belongs on the work breakdown, by name as the app
+	// shows it, and the contractor asked to supply it.
+	Project    string `json:"project,omitempty"`
+	Phase      string `json:"phase,omitempty"`
+	Activity   string `json:"activity,omitempty"`
+	Milestone  string `json:"milestone,omitempty"`
+	Contractor string `json:"contractor,omitempty"`
+	// Attachments is the app's list of attached files, kept as the app sends it.
+	Attachments string `json:"attachments,omitempty"`
+	// The trail written when a desk amends or rejects the request. Kept as
+	// plain text so the app's own chain can write it and read it back.
+	AmendmentReason    string `json:"amendmentReason,omitempty"`
+	OriginalAmount     string `json:"originalAmount,omitempty"`
+	AmountRevisionNote string `json:"amountRevisionNote,omitempty"`
+	AmendedBy          string `json:"amendedBy,omitempty"`
+	AmendedAt          string `json:"amendedAt,omitempty"`
+	AmendedReturnTo    string `json:"amendedReturnTo,omitempty"`
+	RejectionReason    string `json:"rejectionReason,omitempty"`
+	RejectedBy         string `json:"rejectedBy,omitempty"`
+	RejectedAt         string `json:"rejectedAt,omitempty"`
 }
 
 type ProcurementRfqResponse struct {

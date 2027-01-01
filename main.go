@@ -1,6 +1,8 @@
 package main
 
 import (
+	"github.com/alvor-technologies/iag-platform-go/approvalchain/chainstore"
+	"github.com/iag/project-management/backend/internal/handlers"
 	"context"
 	"errors"
 	"fmt"
@@ -197,6 +199,17 @@ func main() {
 	go webhookPublisher.Run(ctx)
 	slog.Info("webhook publisher started")
 
+	// Stored approval chains for equipment and document requests. Without them
+	// the service still runs; those requests just cannot be sent for approval.
+	chains, err := chainstore.New(pool, handlers.DeskChainService, handlers.DeskChainDefaults())
+	if err == nil {
+		err = chains.Seed(ctx)
+	}
+	if err != nil {
+		slog.Error("approval chains unavailable", "err", err)
+		chains = nil
+	}
+
 	engine := router.New(router.Options{
 		Cfg:           cfg,
 		PlatformAuth:  platformAuth,
@@ -209,6 +222,7 @@ func main() {
 		Search:        searchSvc,
 		RuleNotify:    makeRuleNotifyHook(eventBus),
 		Webhooks:      webhookStore,
+		Chains:        chains,
 	})
 
 	srv := &http.Server{

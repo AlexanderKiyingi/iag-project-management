@@ -274,6 +274,14 @@ func applyPurchaseReqPatch(r *models.ProcurementRequisition, patch map[string]an
 	if v, ok := patch["budgetId"].(string); ok {
 		r.BudgetID = v
 	}
+	// Work-breakdown links and the amendment/rejection trail. A key that is
+	// present is written, blank or not, so a link can be cleared; a key that is
+	// absent leaves the stored value alone.
+	for key, field := range purchaseReqTextFields(r) {
+		if v, ok := patch[key].(string); ok {
+			*field = v
+		}
+	}
 	// Lines are replaced wholesale, not merged — a patch that carries "items"
 	// is stating the full list, and a partial merge would have no way to
 	// express a removal.
@@ -281,6 +289,18 @@ func applyPurchaseReqPatch(r *models.ProcurementRequisition, patch map[string]an
 		if items, err := decodeLineItems(raw); err == nil {
 			r.Items = items
 		}
+	}
+}
+
+// purchaseReqTextFields maps the request's plain-text keys to their fields.
+func purchaseReqTextFields(r *models.ProcurementRequisition) map[string]*string {
+	return map[string]*string{
+		"project": &r.Project, "phase": &r.Phase, "activity": &r.Activity,
+		"milestone": &r.Milestone, "contractor": &r.Contractor, "attachments": &r.Attachments,
+		"amendmentReason": &r.AmendmentReason, "originalAmount": &r.OriginalAmount,
+		"amountRevisionNote": &r.AmountRevisionNote, "amendedBy": &r.AmendedBy,
+		"amendedAt": &r.AmendedAt, "amendedReturnTo": &r.AmendedReturnTo,
+		"rejectionReason": &r.RejectionReason, "rejectedBy": &r.RejectedBy, "rejectedAt": &r.RejectedAt,
 	}
 }
 

@@ -1,6 +1,7 @@
 package router
 
 import (
+	"github.com/alvor-technologies/iag-platform-go/approvalchain/chainstore"
 	"context"
 	"net/http"
 	"os"
@@ -41,6 +42,9 @@ type Options struct {
 	Search        *search.Service
 	RuleNotify    automation.NotifyHook
 	Webhooks      *webhooks.Store
+	// Chains holds the stored approval chains; nil leaves requests unable to
+	// be sent for approval.
+	Chains *chainstore.Store
 }
 
 func New(opts Options) *gin.Engine {
@@ -118,6 +122,9 @@ func New(opts Options) *gin.Engine {
 		AllowAnyOrigin: opts.Cfg.CORSOrigin == "*",
 	}).Register(api)
 	(&handlers.Entities{Svc: svc, Files: opts.FileStore, Users: usersclient.New(opts.Cfg.UsersAPIURL), Chat: chat.New(opts.Cfg)}).Register(api)
+	(&handlers.DeskRequests{Svc: svc, Chains: opts.Chains}).Register(api)
+	(&handlers.ProjectUpdates{Svc: svc}).Register(api)
+	handlers.MountDeskChains(api, opts.Chains)
 	(&handlers.PlatformStatus{Cfg: opts.Cfg, Repo: opts.Repo}).Register(api)
 	(&handlers.Audit{Pool: opts.Repo.Pool()}).Register(api)
 	// Read-only report of this service's settings for IAG Admin.
