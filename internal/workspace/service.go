@@ -179,12 +179,17 @@ func (s *Service) BroadcastWorkspace(ctx context.Context, ws store.Workspace) {
 			slog.Warn("workspace broadcast filter failed", "viewer", uid, "err", err)
 			continue
 		}
-		if s.Redis != nil {
-			_ = s.Redis.Publish(ctx, uid, push)
-			continue
-		}
+		// This instance's sockets first, then the other instances via Redis. A
+		// failed publish used to be discarded, and since delivery went only
+		// through Redis even viewers on this instance missed the update.
 		if s.Hub != nil {
 			s.Hub.Broadcast(uid, push)
+		}
+		if s.Redis != nil {
+			if err := s.Redis.Publish(ctx, uid, push); err != nil {
+				slog.Warn("workspace push: redis publish failed; viewers on other instances miss this update",
+					"viewer", uid, "workspace", ws.ID, "err", err)
+			}
 		}
 	}
 }
