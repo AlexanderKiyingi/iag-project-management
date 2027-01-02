@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/iag/project-management/backend/internal/models"
@@ -134,5 +135,36 @@ func TestApplyPurchaseReqPatchIgnoresUndecodableLines(t *testing.T) {
 	}
 	if len(r.Items) != 1 || r.Items[0].ItemID != "I-1" {
 		t.Errorf("Items changed on an undecodable patch: %+v", r.Items)
+	}
+}
+
+// Project, phase, activity, milestone, contractor, files and the amendment and
+// rejection trail used to come back blank: the model had nowhere for them.
+func TestPurchaseReqKeepsWorkLinksAndTrail(t *testing.T) {
+	r := models.ProcurementRequisition{ID: "PR-1", Title: "Cement", Project: "Bridge", Phase: "Piling"}
+	applyPurchaseReqPatch(&r, map[string]any{
+		"phase": "", "activity": "Pile caps", "milestone": "M2", "contractor": "Acme Works",
+		"attachments": "plan.pdf", "amendmentReason": "Wrong grade", "amendedBy": "boss", "amendedAt": "2027-01-01",
+		"amendedReturnTo": "Requester", "rejectionReason": "No budget", "rejectedBy": "boss", "rejectedAt": "2027-01-02",
+	})
+	if r.Project != "Bridge" {
+		t.Errorf("a key that was not sent changed project to %q", r.Project)
+	}
+	if r.Phase != "" {
+		t.Errorf("phase sent blank was not cleared: %q", r.Phase)
+	}
+	for _, c := range [][2]string{
+		{r.Activity, "Pile caps"}, {r.Milestone, "M2"}, {r.Contractor, "Acme Works"}, {r.Attachments, "plan.pdf"},
+		{r.AmendmentReason, "Wrong grade"}, {r.AmendedBy, "boss"}, {r.AmendedAt, "2027-01-01"}, {r.AmendedReturnTo, "Requester"},
+		{r.RejectionReason, "No budget"}, {r.RejectedBy, "boss"}, {r.RejectedAt, "2027-01-02"},
+	} {
+		if c[0] != c[1] {
+			t.Errorf("stored %q, want %q", c[0], c[1])
+		}
+	}
+	blob, _ := json.Marshal(r)
+	var back models.ProcurementRequisition
+	if err := json.Unmarshal(blob, &back); err != nil || back.Contractor != "Acme Works" || back.RejectedBy != "boss" {
+		t.Fatalf("round trip lost fields: %v %+v", err, back)
 	}
 }
